@@ -17,6 +17,13 @@ def test_points_outside_the_picture_are_fine():
     draw(np.zeros((480, 640, 3), np.uint8), View(points=[Point(-0.2, 1.3)] * 21))
 
 
+def test_every_state_can_be_drawn():
+    picture = np.zeros((480, 640, 3), np.uint8)
+    for paused in (False, True):
+        view = View(sign=Sign.FIST, progress=1.0, closing=True, message="Closing", paused=paused)
+        draw(picture, view)
+
+
 def test_sign_names():
     assert sign_name(None) == "No hand"
     assert sign_name(Sign.POINT_RIGHT) == "Point right"

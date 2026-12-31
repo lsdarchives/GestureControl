@@ -11,6 +11,7 @@ import numpy as np
 from gesture_control import overlay
 from gesture_control.camera import Camera, CameraError
 from gesture_control.consent import has_consent
+from gesture_control.engine import Engine, Event, EventKind, Mode, Rule, Timing
 from gesture_control.hand_shapes import (
     Sign,
     finger_on_lips,
@@ -22,6 +23,19 @@ from gesture_control.models import FACE_MODEL, HAND_MODEL, ModelError, ensure_mo
 from gesture_control.recognizer import HandReading, HandRecognizer, MediaPipeError, MouthFinder
 
 WINDOW = "Gesture Control"
+MIDDLE_TIP = 12  # the fingertip that picks an app in the menu
+MESSAGE_SECONDS = 3
+RULES = {
+    Sign.PALM: Rule(hold=0.8),
+    Sign.POINT_RIGHT: Rule(hold=0.5, repeat=0.8),
+    Sign.POINT_LEFT: Rule(hold=0.5, repeat=0.8),
+    Sign.THUMB_UP: Rule(hold=0.5, repeat=0.15),
+    Sign.THUMB_DOWN: Rule(hold=0.5, repeat=0.15),
+    Sign.FINGER_ON_LIPS: Rule(hold=0.5),
+    Sign.PHONE: Rule(hold=0.5),
+    Sign.ROCK: Rule(hold=0.5),
+    Sign.V_SIGN: Rule(hold=0.5),
+}
 
 
 class SpeedMeter:
@@ -53,6 +67,13 @@ def find_sign(reading: HandReading, picture_rgb: np.ndarray, mouths: MouthFinder
     )
 
 
+def describe(event: Event) -> str:
+    """Return what happened, in a few words."""
+    if event.kind is EventKind.SIGN:
+        return overlay.sign_name(event.sign)
+    return event.kind.name.replace("_", " ").capitalize()
+
+
 def run(camera: Camera, hands: HandRecognizer, mouths: MouthFinder) -> None:
     """Show the preview until the user presses Q or closes the window."""
     cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
@@ -60,6 +81,9 @@ def run(camera: Camera, hands: HandRecognizer, mouths: MouthFinder) -> None:
     speed = SpeedMeter()
     last_frame = last_reading = 0
     sign: Sign | None = None
+    engine = Engine(RULES, app_count=5, timing=Timing())
+    paused = False
+    message, message_ends = "", 0.0
     while True:
         frame = camera.next_frame(last_frame)
         if frame:
@@ -70,16 +94,28 @@ def run(camera: Camera, hands: HandRecognizer, mouths: MouthFinder) -> None:
             if reading and reading.number != last_reading:
                 last_reading = reading.number
                 sign = find_sign(reading, picture_rgb, mouths)
+                if not paused:
+                    tip = reading.points[MIDDLE_TIP] if reading.points else None
+                    now = time.perf_counter()
+                    for event in engine.update(sign, (tip.x, tip.y) if tip else None, now):
+                        message, message_ends = describe(event), now + MESSAGE_SECONDS
             view = overlay.View(
                 points=reading.points if reading else (),
                 sign=sign,
                 frames_per_second=speed.tick(time.perf_counter()),
+                progress=engine.progress,
+                closing=engine.mode is Mode.CLOSING,
+                message=message if time.perf_counter() < message_ends else "",
+                paused=paused,
             )
             cv2.imshow(WINDOW, overlay.draw(frame.picture, view))
 
         key = cv2.waitKey(1) & 0xFF
         if key in (ord("q"), ord("Q")):
             return
+        if key in (ord("p"), ord("P")):
+            paused = not paused
+            engine.reset()
         if last_frame and cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
             return
 

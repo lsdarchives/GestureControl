@@ -16,6 +16,8 @@ WHITE = (255, 255, 255)
 GREY = (185, 185, 185)
 DARK = (32, 28, 26)
 GREEN = (120, 210, 90)
+RED = (80, 80, 235)
+AMBER = (70, 180, 250)
 
 _FONT = cv2.FONT_HERSHEY_SIMPLEX
 _HAND_LINES = [
@@ -30,6 +32,10 @@ class View:
     points: Sequence[Point] = ()
     sign: Sign | None = None  # None when no hand is in view
     frames_per_second: float = 0.0
+    progress: float = 0.0  # how far the current hold is, 0 to 1
+    closing: bool = False
+    message: str = ""  # what happened last
+    paused: bool = False
 
 
 def draw(picture: np.ndarray, view: View) -> np.ndarray:
@@ -63,9 +69,19 @@ def _draw_hand(canvas: np.ndarray, points: Sequence[Point]) -> None:
 
 def _draw_bar(canvas: np.ndarray, view: View) -> None:
     height, width = canvas.shape[:2]
-    _shade(canvas, 0, height - BAR_HEIGHT, width, height)
-    _text(canvas, sign_name(view.sign), (12, height - 16), 0.55, WHITE)
+    top = height - BAR_HEIGHT
+    _shade(canvas, 0, top, width, height)
+    if view.paused:
+        _text(canvas, "Paused - press P to go on", (12, height - 16), 0.55, AMBER)
+    else:
+        _text(canvas, sign_name(view.sign), (12, height - 16), 0.55, WHITE)
     _text_right(canvas, f"{view.frames_per_second:.0f} fps", height - 16, 0.42, GREY)
+    if view.progress > 0:
+        colour = RED if view.closing else GREEN
+        cv2.rectangle(canvas, (0, top - 4), (round(width * view.progress), top), colour, -1)
+    if view.message:
+        _shade(canvas, 0, 0, width, 30)
+        _text(canvas, view.message, (12, 20), 0.45, WHITE)
 
 
 def _shade(canvas: np.ndarray, left: int, top: int, right: int, bottom: int) -> None:
