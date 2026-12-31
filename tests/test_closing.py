@@ -48,7 +48,7 @@ class FakeWindows:
 
 def test_an_app_is_asked_to_close():
     api = FakeWindows(window())
-    closer = AppCloser(api)
+    closer = AppCloser(None, api)
 
     assert closer.close(closer.find_target()) == "Asked Notepad to close"
     assert api.did == ["asked 1"]
@@ -56,7 +56,7 @@ def test_an_app_is_asked_to_close():
 
 def test_only_the_tab_closes_in_a_browser():
     api = FakeWindows(edge())
-    closer = AppCloser(api)
+    closer = AppCloser(None, api)
 
     assert closer.close(closer.find_target()) == "Closed a tab in Microsoft Edge"
     assert api.did == ["closed tab"]
@@ -76,19 +76,30 @@ def test_only_the_tab_closes_in_a_browser():
 )
 def test_protected_windows_are_refused(front, reason):
     with pytest.raises(ActionError, match=reason):
-        AppCloser(FakeWindows(front)).find_target()
+        AppCloser(None, FakeWindows(front)).find_target()
+
+
+def test_the_window_the_app_was_started_from_is_refused():
+    terminal, other = window(1, "Terminal"), window(2)
+    api = FakeWindows(terminal)
+    closer = AppCloser(terminal, api)
+
+    with pytest.raises(ActionError, match="runs in this window"):
+        closer.find_target()
+    api.front = other
+    assert closer.find_target() is other
 
 
 def test_file_explorer_may_be_closed():
     explorer = window(title="Downloads - File Explorer", kind="CabinetWClass")
 
-    assert AppCloser(FakeWindows(explorer)).find_target() is explorer
+    assert AppCloser(None, FakeWindows(explorer)).find_target() is explorer
 
 
 @pytest.mark.parametrize("now_in_front", [window(2, "New message - Chat"), None])
 def test_nothing_closes_when_the_front_window_changed(now_in_front):
     api = FakeWindows(window())
-    closer = AppCloser(api)
+    closer = AppCloser(None, api)
     target = closer.find_target()
     api.front = now_in_front
 
@@ -100,7 +111,7 @@ def test_nothing_closes_when_the_front_window_changed(now_in_front):
 def test_a_held_key_stops_the_tab_from_closing():
     api = FakeWindows(edge())
     api.keys_held = True
-    closer = AppCloser(api)
+    closer = AppCloser(None, api)
 
     with pytest.raises(ActionError, match="keyboard"):
         closer.close(closer.find_target())
@@ -110,7 +121,7 @@ def test_a_held_key_stops_the_tab_from_closing():
 def test_a_window_with_more_rights_is_explained():
     api = FakeWindows(window())
     api.allowed = False
-    closer = AppCloser(api)
+    closer = AppCloser(None, api)
 
     with pytest.raises(ActionError, match="doesn't allow closing Notepad"):
         closer.close(closer.find_target())

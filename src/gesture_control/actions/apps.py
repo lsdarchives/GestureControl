@@ -90,12 +90,18 @@ class AppOpener:
 
 
 class AppCloser:
-    """Closes the window in front, but never Windows itself or the window this app runs in."""
+    """Closes the window in front, but never Windows itself or the window this app runs in.
 
-    def __init__(self, api: Any = windows) -> None:
+    started_from is the window that was in front when the app started. Some terminals, such as
+    Git Bash, can't be found from this app's process, so that window is always protected too.
+    """
+
+    def __init__(self, started_from: Window | None, api: Any = windows) -> None:
         self._api = api
         self._own_processes = api.own_processes()
-        self._terminal = api.terminal_window()
+        self._own_windows = {api.terminal_window()}
+        if started_from:
+            self._own_windows.add(started_from.handle)
 
     def find_target(self) -> Window:
         """Return the window that would close. Raise ActionError if it must stay open."""
@@ -104,7 +110,7 @@ class AppCloser:
             raise ActionError("No app is in front")
         if window.kind in _PARTS_OF_WINDOWS:
             raise ActionError("Windows itself can't be closed")
-        if window.process_id in self._own_processes or window.handle == self._terminal:
+        if window.process_id in self._own_processes or window.handle in self._own_windows:
             raise ActionError("Gesture Control runs in this window")
         return window
 

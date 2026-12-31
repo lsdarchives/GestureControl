@@ -13,6 +13,7 @@ import numpy as np
 from gesture_control import overlay
 from gesture_control.actions.apps import AppCloser
 from gesture_control.actions.performer import Performer
+from gesture_control.actions.windows import front_window
 from gesture_control.actions.worker import Worker
 from gesture_control.camera import Camera, CameraError
 from gesture_control.config import CONFIG_FILE, Settings, SettingsError, load_settings
@@ -138,6 +139,8 @@ def run(
 
 
 def main() -> int:
+    # Do this first, before the user can switch to another window.
+    started_from = front_window()
     parser = argparse.ArgumentParser(description="Control your PC with hand signs.")
     parser.add_argument("--camera", type=int, help="camera number, instead of the one in settings")
     parser.add_argument("--config", type=Path, default=CONFIG_FILE, help="another settings file")
@@ -169,7 +172,7 @@ def main() -> int:
             performer = Performer(settings.skip_seconds)
             if worker:
                 worker.submit(lambda: performer.prepare(settings.apps))
-            controller = Controller(settings, messages, performer, AppCloser(), worker)
+            controller = Controller(settings, messages, performer, AppCloser(started_from), worker)
             run(camera, hands, mouths, settings, controller, messages)
     except (CameraError, MediaPipeError, ModelError) as error:
         print(error)
