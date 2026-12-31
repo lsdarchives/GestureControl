@@ -35,6 +35,7 @@ environments = ["sys_platform == 'win32'"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tools"]
 
 [tool.ruff]
 line-length = 100
