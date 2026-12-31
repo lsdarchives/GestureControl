@@ -3,6 +3,8 @@
 import time
 from collections.abc import Callable
 
+from gesture_control.actions.performer import Performer
+from gesture_control.actions.worker import Worker
 from gesture_control.config import Action, ActionKind, Settings
 from gesture_control.engine import Event, EventKind
 
@@ -25,11 +27,15 @@ class Messages:
 
 
 class Controller:
-    """Carries out what the engine decides. In a dry run it only says what would happen."""
+    """Carries out what the engine decides. Without a worker it only says what would happen."""
 
-    def __init__(self, settings: Settings, messages: Messages) -> None:
+    def __init__(
+        self, settings: Settings, messages: Messages, performer: Performer, worker: Worker | None
+    ) -> None:
         self._settings = settings
         self._messages = messages
+        self._performer = performer
+        self._worker = worker
 
     def handle(self, event: Event) -> None:
         match event.kind:
@@ -43,7 +49,10 @@ class Controller:
                 self._messages.say("Cancelled, nothing was closed")
 
     def _do(self, action: Action) -> None:
-        self._would(str(action))
+        if self._worker is None:
+            self._would(str(action))
+        elif not self._worker.submit(lambda: self._performer.perform(action)):
+            self._messages.say("Still busy with the last action")
 
     def _would(self, what: str) -> None:
         print(f"Dry run: {what}")

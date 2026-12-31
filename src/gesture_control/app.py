@@ -4,12 +4,15 @@ import argparse
 import sys
 import time
 from collections import deque
+from contextlib import nullcontext
 from pathlib import Path
 
 import cv2
 import numpy as np
 
 from gesture_control import overlay
+from gesture_control.actions.performer import Performer
+from gesture_control.actions.worker import Worker
 from gesture_control.camera import Camera, CameraError
 from gesture_control.config import CONFIG_FILE, Settings, SettingsError, load_settings
 from gesture_control.consent import has_consent
@@ -72,6 +75,8 @@ def run(
     hands: HandRecognizer,
     mouths: MouthFinder,
     settings: Settings,
+    controller: Controller,
+    messages: Messages,
 ) -> None:
     """Show the preview until the user presses Q or closes the window."""
     cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
@@ -80,8 +85,6 @@ def run(
     last_frame = last_reading = 0
     sign: Sign | None = None
     engine = Engine(settings.rules(), len(settings.apps), settings.timing())
-    messages = Messages()
-    controller = Controller(settings, messages)
     paused = showing_help = False
     while True:
         frame = camera.next_frame(last_frame)
@@ -136,13 +139,12 @@ def main() -> int:
     except SettingsError as error:
         print(error)
         return 1
-    if not options.dry_run:
-        print("The actions aren't built yet, so this is a dry run.")
 
     if not has_consent():
         print("Stopped, because MediaPipe can't run without sending usage data.")
         return 1
 
+    messages = Messages()
     try:
         hand_model, face_model = ensure_model(HAND_MODEL), ensure_model(FACE_MODEL)
         print("Starting the webcam... In the preview: P pauses, H lists the signs, Q quits.")
@@ -150,8 +152,10 @@ def main() -> int:
             Camera(settings.camera if options.camera is None else options.camera) as camera,
             HandRecognizer(hand_model) as hands,
             MouthFinder(face_model) as mouths,
+            nullcontext() if options.dry_run else Worker(messages.say) as worker,
         ):
-            run(camera, hands, mouths, settings)
+            controller = Controller(settings, messages, Performer(settings.skip_seconds), worker)
+            run(camera, hands, mouths, settings, controller, messages)
     except (CameraError, MediaPipeError, ModelError) as error:
         print(error)
         return 1
