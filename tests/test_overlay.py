@@ -1,0 +1,17 @@
+import numpy as np
+
+from gesture_control.hand_shapes import Point
+from gesture_control.overlay import WIDTH, View, draw
+
+
+def test_the_preview_is_small_and_leaves_the_camera_picture_alone():
+    picture = np.full((480, 640, 3), 90, np.uint8)
+
+    preview = draw(picture, View(points=[Point(0.5, 0.5)] * 21, frames_per_second=30))
+
+    assert preview.shape == (WIDTH * 480 // 640, WIDTH, 3)
+    assert (picture == 90).all()
+
+
+def test_points_outside_the_picture_are_fine():
+    draw(np.zeros((480, 640, 3), np.uint8), View(points=[Point(-0.2, 1.3)] * 21))

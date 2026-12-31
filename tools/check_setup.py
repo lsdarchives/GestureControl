@@ -16,6 +16,7 @@ import cv2
 import numpy as np
 import psutil
 
+from gesture_control.camera import open_camera
 from gesture_control.consent import has_consent
 from gesture_control.hand_shapes import (
     LIPS_LIMIT,
@@ -28,7 +29,6 @@ from gesture_control.models import FACE_MODEL, HAND_MODEL, ModelError, ensure_mo
 from gesture_control.recognizer import HandReading, HandRecognizer, MediaPipeError, MouthFinder
 
 WINDOW = "Setup check"
-WIDTH, HEIGHT = 640, 480
 TARGET_PER_SECOND = 15
 SPEED_SECONDS = 30
 MIN_HAND_SECONDS = 5
@@ -38,19 +38,6 @@ LIPS_SECONDS = 15
 
 class Stopped(Exception):
     """The user closed the window or pressed Q."""
-
-
-def open_camera(index: int) -> cv2.VideoCapture | None:
-    """Open the webcam, or return None if it can't send a picture."""
-    # DirectShow usually starts faster than Media Foundation, so try it first.
-    for backend in (cv2.CAP_DSHOW, cv2.CAP_MSMF):
-        camera = cv2.VideoCapture(index, backend)
-        camera.set(cv2.CAP_PROP_FRAME_WIDTH, WIDTH)
-        camera.set(cv2.CAP_PROP_FRAME_HEIGHT, HEIGHT)
-        if camera.isOpened() and camera.read()[0]:
-            return camera
-        camera.release()
-    return None
 
 
 def draw_preview(picture: np.ndarray, title: str, hint: str, reading: HandReading | None) -> None:

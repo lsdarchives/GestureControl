@@ -16,6 +16,9 @@ dependencies = [
     "winrt-Windows.Media.Control>=4!10.0.28000",
 ]
 
+[project.scripts]
+gesture-control = "gesture_control.app:main"
+
 [dependency-groups]
 dev = [
     "pytest>=9.2",
