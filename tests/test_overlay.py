@@ -1,7 +1,9 @@
 import numpy as np
 
+from gesture_control.app import sign_list
+from gesture_control.config import load_settings
 from gesture_control.hand_shapes import Point, Sign
-from gesture_control.overlay import WIDTH, View, draw, sign_name
+from gesture_control.overlay import BAR_HEIGHT, WIDTH, View, draw, sign_name
 
 
 def test_the_preview_is_small_and_leaves_the_camera_picture_alone():
@@ -27,3 +29,10 @@ def test_every_state_can_be_drawn():
 def test_sign_names():
     assert sign_name(None) == "No hand"
     assert sign_name(Sign.POINT_RIGHT) == "Point right"
+
+
+def test_the_sign_list_fits_in_the_preview():
+    lines = sign_list(load_settings())
+
+    assert 22 + 21 * (len(lines) - 1) < WIDTH * 480 // 640 - BAR_HEIGHT
+    draw(np.zeros((480, 640, 3), np.uint8), View(help=lines))

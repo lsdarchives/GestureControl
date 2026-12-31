@@ -4,14 +4,17 @@ import argparse
 import sys
 import time
 from collections import deque
+from pathlib import Path
 
 import cv2
 import numpy as np
 
 from gesture_control import overlay
 from gesture_control.camera import Camera, CameraError
+from gesture_control.config import CONFIG_FILE, Settings, SettingsError, load_settings
 from gesture_control.consent import has_consent
-from gesture_control.engine import Engine, Event, EventKind, Mode, Rule, Timing
+from gesture_control.controller import Controller, Messages
+from gesture_control.engine import Engine, Mode
 from gesture_control.hand_shapes import (
     Sign,
     finger_on_lips,
@@ -24,18 +27,6 @@ from gesture_control.recognizer import HandReading, HandRecognizer, MediaPipeErr
 
 WINDOW = "Gesture Control"
 MIDDLE_TIP = 12  # the fingertip that picks an app in the menu
-MESSAGE_SECONDS = 3
-RULES = {
-    Sign.PALM: Rule(hold=0.8),
-    Sign.POINT_RIGHT: Rule(hold=0.5, repeat=0.8),
-    Sign.POINT_LEFT: Rule(hold=0.5, repeat=0.8),
-    Sign.THUMB_UP: Rule(hold=0.5, repeat=0.15),
-    Sign.THUMB_DOWN: Rule(hold=0.5, repeat=0.15),
-    Sign.FINGER_ON_LIPS: Rule(hold=0.5),
-    Sign.PHONE: Rule(hold=0.5),
-    Sign.ROCK: Rule(hold=0.5),
-    Sign.V_SIGN: Rule(hold=0.5),
-}
 
 
 class SpeedMeter:
@@ -67,23 +58,31 @@ def find_sign(reading: HandReading, picture_rgb: np.ndarray, mouths: MouthFinder
     )
 
 
-def describe(event: Event) -> str:
-    """Return what happened, in a few words."""
-    if event.kind is EventKind.SIGN:
-        return overlay.sign_name(event.sign)
-    return event.kind.name.replace("_", " ").capitalize()
+def sign_list(settings: Settings) -> list[tuple[str, str]]:
+    """Return every sign and what it does, for the list that H shows."""
+    lines = [(overlay.sign_name(sign), str(action)) for sign, action in settings.signs.items()]
+    if settings.apps:
+        lines.append(("Open your hand", "App menu"))
+    lines.append(("Close it and hold", "Close the app in front"))
+    return lines
 
 
-def run(camera: Camera, hands: HandRecognizer, mouths: MouthFinder) -> None:
+def run(
+    camera: Camera,
+    hands: HandRecognizer,
+    mouths: MouthFinder,
+    settings: Settings,
+) -> None:
     """Show the preview until the user presses Q or closes the window."""
     cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
     cv2.setWindowProperty(WINDOW, cv2.WND_PROP_TOPMOST, 1)
     speed = SpeedMeter()
     last_frame = last_reading = 0
     sign: Sign | None = None
-    engine = Engine(RULES, app_count=5, timing=Timing())
-    paused = False
-    message, message_ends = "", 0.0
+    engine = Engine(settings.rules(), len(settings.apps), settings.timing())
+    messages = Messages()
+    controller = Controller(settings, messages)
+    paused = showing_help = False
     while True:
         frame = camera.next_frame(last_frame)
         if frame:
@@ -98,15 +97,16 @@ def run(camera: Camera, hands: HandRecognizer, mouths: MouthFinder) -> None:
                     tip = reading.points[MIDDLE_TIP] if reading.points else None
                     now = time.perf_counter()
                     for event in engine.update(sign, (tip.x, tip.y) if tip else None, now):
-                        message, message_ends = describe(event), now + MESSAGE_SECONDS
+                        controller.handle(event)
             view = overlay.View(
                 points=reading.points if reading else (),
                 sign=sign,
                 frames_per_second=speed.tick(time.perf_counter()),
                 progress=engine.progress,
                 closing=engine.mode is Mode.CLOSING,
-                message=message if time.perf_counter() < message_ends else "",
+                message=messages.current(),
                 paused=paused,
+                help=sign_list(settings) if showing_help else (),
             )
             cv2.imshow(WINDOW, overlay.draw(frame.picture, view))
 
@@ -116,14 +116,28 @@ def run(camera: Camera, hands: HandRecognizer, mouths: MouthFinder) -> None:
         if key in (ord("p"), ord("P")):
             paused = not paused
             engine.reset()
+        if key in (ord("h"), ord("H")):
+            showing_help = not showing_help
         if last_frame and cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
             return
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Control your PC with hand signs.")
-    parser.add_argument("--camera", type=int, default=0, help="camera number, usually 0")
+    parser.add_argument("--camera", type=int, help="camera number, instead of the one in settings")
+    parser.add_argument("--config", type=Path, default=CONFIG_FILE, help="another settings file")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="show what would happen without doing it"
+    )
     options = parser.parse_args()
+
+    try:
+        settings = load_settings(options.config)
+    except SettingsError as error:
+        print(error)
+        return 1
+    if not options.dry_run:
+        print("The actions aren't built yet, so this is a dry run.")
 
     if not has_consent():
         print("Stopped, because MediaPipe can't run without sending usage data.")
@@ -131,13 +145,13 @@ def main() -> int:
 
     try:
         hand_model, face_model = ensure_model(HAND_MODEL), ensure_model(FACE_MODEL)
-        print("Starting the webcam...")
+        print("Starting the webcam... In the preview: P pauses, H lists the signs, Q quits.")
         with (
-            Camera(options.camera) as camera,
+            Camera(settings.camera if options.camera is None else options.camera) as camera,
             HandRecognizer(hand_model) as hands,
             MouthFinder(face_model) as mouths,
         ):
-            run(camera, hands, mouths)
+            run(camera, hands, mouths, settings)
     except (CameraError, MediaPipeError, ModelError) as error:
         print(error)
         return 1

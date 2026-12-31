@@ -1,0 +1,56 @@
+# Settings for Gesture Control. Save this file, then start the app again to use your changes.
+# Try them safely first with: uv run gesture-control --dry-run
+
+# What each sign does. Choose from:
+#   play_pause, skip_forward, skip_back, volume_up, volume_down, mute, nothing,
+#   or "open" and the name of an app from the list below.
+# Opening your hand always opens the app menu. Closing it always closes the app in front.
+[signs]
+palm = "play_pause"
+point_right = "skip_forward"
+point_left = "skip_back"
+thumb_up = "volume_up"
+thumb_down = "volume_down"
+finger_on_lips = "mute"
+phone = "open WhatsApp"
+rock = "open FL Studio 2026"
+v_sign = "open VS Code"
+
+# How long things take, in seconds.
+[times]
+hold = 0.5           # hold a sign this long before it counts
+palm_hold = 0.8      # longer, so closing your hand doesn't also pause the video
+close_hold = 2.0     # hold your closed hand this long to close an app
+menu_hold = 1.0      # keep your hand over an app this long to open it
+menu_timeout = 5.0   # the app menu disappears after this long
+volume_repeat = 0.15 # time between volume steps while you hold the sign
+skip_repeat = 0.8    # time between skips while you hold the sign
+
+[video]
+skip_seconds = 10
+
+[camera]
+number = 0           # try 1 or 2 if you have more than one webcam
+
+# The app menu, with up to 10 apps. To add one, use its name from the Start menu:
+#   [[apps]]
+#   name = "Spotify"
+# If you want a shorter name in the menu, add start_menu = "The full Start menu name".
+# For a website, use link instead. new_window = true always opens a new window.
+[[apps]]
+name = "YouTube"
+link = "https://www.youtube.com"
+
+[[apps]]
+name = "VS Code"
+start_menu = "Visual Studio Code"
+
+[[apps]]
+name = "WhatsApp"
+
+[[apps]]
+name = "FL Studio 2026"
+
+[[apps]]
+name = "File Explorer"
+new_window = true

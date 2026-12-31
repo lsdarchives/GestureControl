@@ -36,6 +36,7 @@ class View:
     closing: bool = False
     message: str = ""  # what happened last
     paused: bool = False
+    help: Sequence[tuple[str, str]] = ()  # signs and what they do, while the list is open
 
 
 def draw(picture: np.ndarray, view: View) -> np.ndarray:
@@ -43,6 +44,8 @@ def draw(picture: np.ndarray, view: View) -> np.ndarray:
     height = round(WIDTH * picture.shape[0] / picture.shape[1])
     canvas = cv2.resize(picture, (WIDTH, height), interpolation=cv2.INTER_AREA)
     _draw_hand(canvas, view.points)
+    if view.help:
+        _draw_help(canvas, view.help)
     _draw_bar(canvas, view)
     return canvas
 
@@ -67,6 +70,15 @@ def _draw_hand(canvas: np.ndarray, points: Sequence[Point]) -> None:
         cv2.circle(canvas, spot, 3, WHITE, -1, cv2.LINE_AA)
 
 
+def _draw_help(canvas: np.ndarray, lines: Sequence[tuple[str, str]]) -> None:
+    height, width = canvas.shape[:2]
+    _shade(canvas, 0, 0, width, height - BAR_HEIGHT)
+    for number, (sign, action) in enumerate(lines):
+        y = 22 + 21 * number
+        _text(canvas, sign, (12, y), 0.42, WHITE)
+        _text(canvas, action, (width // 2 - 30, y), 0.42, GREY)
+
+
 def _draw_bar(canvas: np.ndarray, view: View) -> None:
     height, width = canvas.shape[:2]
     top = height - BAR_HEIGHT
@@ -79,7 +91,7 @@ def _draw_bar(canvas: np.ndarray, view: View) -> None:
     if view.progress > 0:
         colour = RED if view.closing else GREEN
         cv2.rectangle(canvas, (0, top - 4), (round(width * view.progress), top), colour, -1)
-    if view.message:
+    if view.message and not view.help:
         _shade(canvas, 0, 0, width, 30)
         _text(canvas, view.message, (12, 20), 0.45, WHITE)
 
