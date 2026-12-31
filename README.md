@@ -16,6 +16,10 @@ Each version has its own branch, with one commit per step.
 | `v4` | Training your own signs | Planned |
 | `v5` | System tray app and installer | Planned |
 
+## Privacy
+
+Your webcam pictures stay on your PC and are never saved. MediaPipe, the Google library that finds your hand, does send Google data about its performance and how it is used ([privacy policy](https://policies.google.com/privacy)). The app can't turn this off, so it asks for your permission before MediaPipe first starts.
+
 ## Licence
 
 [MIT](LICENSE)
