@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 from gesture_control.hand_shapes import (
@@ -7,8 +9,10 @@ from gesture_control.hand_shapes import (
     WRIST,
     Mouth,
     Point,
+    Sign,
     finger_on_lips,
     finger_to_mouth,
+    identify_sign,
 )
 
 HEIGHT_RATIO = 480 / 640
@@ -82,3 +86,85 @@ def test_a_finger_seen_end_on_does_not_crash():
     points = index_finger((0.5, 0.6), (0.5, 0.6))
 
     assert finger_to_mouth(points, MOUTH, HEIGHT_RATIO) == 0
+
+
+INDEX, MIDDLE, RING, LITTLE = range(4)
+
+
+def hand(*straight: int, thumb_out: bool = False, turn: float = 0) -> list[Point]:
+    """Return 21 points of a hand with the given fingers straight and the others folded.
+
+    turn rotates the hand clockwise in degrees: 0 points the fingers up, 90 to the right.
+    """
+    points = [Point(0, 0)] * 21
+    points[1:5] = [Point(-0.02, -0.02), Point(-0.03, -0.04), Point(-0.03, -0.06), Point(0, -0.07)]
+    if thumb_out:
+        points[3:5] = [Point(-0.06, -0.06), Point(-0.09, -0.08)]
+    for finger in range(4):
+        x = -0.03 + 0.02 * finger
+        ends = (-0.12, -0.14, -0.16) if finger in straight else (-0.12, -0.10, -0.08)
+        knuckle = 5 + 4 * finger
+        points[knuckle : knuckle + 4] = [Point(x, -0.09), *(Point(x, y, 0.01) for y in ends)]
+        if finger not in straight:
+            points[knuckle + 3] = Point(x, -0.09, 0.02)
+    angle = math.radians(turn)
+    return [
+        Point(
+            p.x * math.cos(angle) - p.y * math.sin(angle),
+            p.x * math.sin(angle) + p.y * math.cos(angle),
+            p.z,
+        )
+        for p in points
+    ]
+
+
+def sign_of(points: list[Point], label: str = "None", score: float = 0.9) -> Sign:
+    return identify_sign(label, score, points, points, 1.0)
+
+
+@pytest.mark.parametrize("turn", [-30, 0, 30])
+def test_rock_with_the_thumb_in_or_out(turn):
+    assert sign_of(hand(INDEX, LITTLE, turn=turn)) is Sign.ROCK
+    assert sign_of(hand(INDEX, LITTLE, thumb_out=True, turn=turn)) is Sign.ROCK
+
+
+@pytest.mark.parametrize("turn", [-60, 0, 60])
+def test_phone_needs_the_thumb_out(turn):
+    assert sign_of(hand(LITTLE, thumb_out=True, turn=turn)) is Sign.PHONE
+    assert sign_of(hand(LITTLE, turn=turn)) is Sign.UNKNOWN
+
+
+@pytest.mark.parametrize("tilt", [-25, 0, 25])
+def test_pointing_sideways(tilt):
+    assert sign_of(hand(INDEX, turn=90 + tilt)) is Sign.POINT_RIGHT
+    assert sign_of(hand(INDEX, turn=-90 + tilt)) is Sign.POINT_LEFT
+
+
+@pytest.mark.parametrize("turn", [0, 45, -45, 180])
+def test_pointing_up_down_or_diagonally_is_no_sign(turn):
+    assert sign_of(hand(INDEX, turn=turn), label="Pointing_Up") is Sign.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("label", "sign"),
+    [
+        ("Open_Palm", Sign.PALM),
+        ("Closed_Fist", Sign.FIST),
+        ("Thumb_Up", Sign.THUMB_UP),
+        ("Thumb_Down", Sign.THUMB_DOWN),
+        ("Victory", Sign.V_SIGN),
+        ("ILoveYou", Sign.ROCK),
+        ("None", Sign.UNKNOWN),
+        ("", Sign.UNKNOWN),
+    ],
+)
+def test_other_signs_use_the_mediapipe_label(label, sign):
+    assert sign_of(hand(), label) is sign
+
+
+def test_an_unsure_label_does_not_count():
+    assert sign_of(hand(), "Closed_Fist", score=0.4) is Sign.UNKNOWN
+
+
+def test_our_shapes_win_over_the_mediapipe_label():
+    assert sign_of(hand(INDEX, LITTLE), "Open_Palm") is Sign.ROCK

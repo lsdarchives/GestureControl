@@ -1,7 +1,7 @@
 import numpy as np
 
-from gesture_control.hand_shapes import Point
-from gesture_control.overlay import WIDTH, View, draw
+from gesture_control.hand_shapes import Point, Sign
+from gesture_control.overlay import WIDTH, View, draw, sign_name
 
 
 def test_the_preview_is_small_and_leaves_the_camera_picture_alone():
@@ -15,3 +15,8 @@ def test_the_preview_is_small_and_leaves_the_camera_picture_alone():
 
 def test_points_outside_the_picture_are_fine():
     draw(np.zeros((480, 640, 3), np.uint8), View(points=[Point(-0.2, 1.3)] * 21))
+
+
+def test_sign_names():
+    assert sign_name(None) == "No hand"
+    assert sign_name(Sign.POINT_RIGHT) == "Point right"

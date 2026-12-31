@@ -7,7 +7,7 @@ import cv2
 import mediapipe as mp
 import numpy as np
 
-from gesture_control.hand_shapes import Point
+from gesture_control.hand_shapes import Point, Sign
 
 WIDTH = 400
 BAR_HEIGHT = 44
@@ -28,6 +28,7 @@ class View:
     """Everything the preview shows for one picture."""
 
     points: Sequence[Point] = ()
+    sign: Sign | None = None  # None when no hand is in view
     frames_per_second: float = 0.0
 
 
@@ -38,6 +39,15 @@ def draw(picture: np.ndarray, view: View) -> np.ndarray:
     _draw_hand(canvas, view.points)
     _draw_bar(canvas, view)
     return canvas
+
+
+def sign_name(sign: Sign | None) -> str:
+    """Return a sign's name for people, such as "Point right"."""
+    if sign is None:
+        return "No hand"
+    if sign is Sign.UNKNOWN:
+        return "Hand found"
+    return sign.value.replace("_", " ").capitalize()
 
 
 def _draw_hand(canvas: np.ndarray, points: Sequence[Point]) -> None:
@@ -54,8 +64,7 @@ def _draw_hand(canvas: np.ndarray, points: Sequence[Point]) -> None:
 def _draw_bar(canvas: np.ndarray, view: View) -> None:
     height, width = canvas.shape[:2]
     _shade(canvas, 0, height - BAR_HEIGHT, width, height)
-    status = "Hand found" if view.points else "No hand"
-    _text(canvas, status, (12, height - 16), 0.55, WHITE)
+    _text(canvas, sign_name(view.sign), (12, height - 16), 0.55, WHITE)
     _text_right(canvas, f"{view.frames_per_second:.0f} fps", height - 16, 0.42, GREY)
 
 
