@@ -8,8 +8,10 @@ import mediapipe as mp
 import numpy as np
 
 from gesture_control.hand_shapes import Point, Sign
+from gesture_control.menu import tiles
 
 WIDTH = 400
+MENU_WIDTH = 800  # bigger while the app menu is open
 BAR_HEIGHT = 44
 
 WHITE = (255, 255, 255)
@@ -26,6 +28,16 @@ _HAND_LINES = [
 
 
 @dataclass(frozen=True)
+class MenuView:
+    """The open app menu."""
+
+    names: Sequence[str]
+    hovered: int | None = None
+    progress: float = 0.0
+    pointer: tuple[float, float] | None = None
+
+
+@dataclass(frozen=True)
 class View:
     """Everything the preview shows for one picture."""
 
@@ -36,15 +48,22 @@ class View:
     closing: bool = False
     message: str = ""  # what happened last
     paused: bool = False
+    menu: MenuView | None = None
     help: Sequence[tuple[str, str]] = ()  # signs and what they do, while the list is open
 
 
 def draw(picture: np.ndarray, view: View) -> np.ndarray:
     """Return a new picture for the preview window. The camera's picture isn't changed."""
-    height = round(WIDTH * picture.shape[0] / picture.shape[1])
-    canvas = cv2.resize(picture, (WIDTH, height), interpolation=cv2.INTER_AREA)
+    width = MENU_WIDTH if view.menu else WIDTH
+    height = round(width * picture.shape[0] / picture.shape[1])
+    shrinking = width < picture.shape[1]
+    canvas = cv2.resize(
+        picture, (width, height), interpolation=cv2.INTER_AREA if shrinking else cv2.INTER_LINEAR
+    )
     _draw_hand(canvas, view.points)
-    if view.help:
+    if view.menu:
+        _draw_menu(canvas, view.menu)
+    elif view.help:
         _draw_help(canvas, view.help)
     _draw_bar(canvas, view)
     return canvas
@@ -70,6 +89,23 @@ def _draw_hand(canvas: np.ndarray, points: Sequence[Point]) -> None:
         cv2.circle(canvas, spot, 3, WHITE, -1, cv2.LINE_AA)
 
 
+def _draw_menu(canvas: np.ndarray, menu: MenuView) -> None:
+    height, width = canvas.shape[:2]
+    for number, (name, tile) in enumerate(zip(menu.names, tiles(len(menu.names)), strict=True)):
+        left, right = round(tile.left * width) + 4, round(tile.right * width) - 4
+        top, bottom = round(tile.top * height) + 4, round(tile.bottom * height) - 4
+        _shade(canvas, left, top, right, bottom)
+        chosen = number == menu.hovered
+        if chosen:
+            filled = left + round((right - left) * menu.progress)
+            cv2.rectangle(canvas, (left, bottom - 8), (filled, bottom), GREEN, -1)
+            cv2.rectangle(canvas, (left, top), (right, bottom), GREEN, 2, cv2.LINE_AA)
+        _text_centred(canvas, name, (left, right), (top + bottom) // 2 + 6, 0.6, WHITE)
+    if menu.pointer:
+        spot = (round(menu.pointer[0] * width), round(menu.pointer[1] * height))
+        cv2.circle(canvas, spot, 12, AMBER, 3, cv2.LINE_AA)
+
+
 def _draw_help(canvas: np.ndarray, lines: Sequence[tuple[str, str]]) -> None:
     height, width = canvas.shape[:2]
     _shade(canvas, 0, 0, width, height - BAR_HEIGHT)
@@ -87,10 +123,13 @@ def _draw_bar(canvas: np.ndarray, view: View) -> None:
         _text(canvas, "Paused - press P to go on", (12, height - 16), 0.55, AMBER)
     else:
         _text(canvas, sign_name(view.sign), (12, height - 16), 0.55, WHITE)
-    _text_right(canvas, f"{view.frames_per_second:.0f} fps", height - 16, 0.42, GREY)
     if view.progress > 0:
         colour = RED if view.closing else GREEN
         cv2.rectangle(canvas, (0, top - 4), (round(width * view.progress), top), colour, -1)
+    if view.menu:
+        _text_right(canvas, "Point at an app with your fingertips", height - 16, 0.5, WHITE)
+        return
+    _text_right(canvas, f"{view.frames_per_second:.0f} fps", height - 16, 0.42, GREY)
     if view.message and not view.help:
         _shade(canvas, 0, 0, width, 30)
         _text(canvas, view.message, (12, 20), 0.45, WHITE)
@@ -113,3 +152,20 @@ def _text_right(
 ) -> None:
     width = cv2.getTextSize(text, _FONT, size, 1)[0][0]
     _text(canvas, text, (canvas.shape[1] - width - 12, y), size, colour)
+
+
+def _text_centred(
+    canvas: np.ndarray,
+    text: str,
+    sides: tuple[int, int],
+    y: int,
+    size: float,
+    colour: tuple[int, ...],
+) -> None:
+    """Write text in the middle between two sides, smaller if it doesn't fit."""
+    space = sides[1] - sides[0] - 12
+    width = cv2.getTextSize(text, _FONT, size, 1)[0][0]
+    if width > space:
+        size *= space / width
+        width = space
+    _text(canvas, text, ((sides[0] + sides[1] - width) // 2, y), size, colour)

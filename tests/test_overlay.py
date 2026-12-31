@@ -3,7 +3,7 @@ import numpy as np
 from gesture_control.app import sign_list
 from gesture_control.config import load_settings
 from gesture_control.hand_shapes import Point, Sign
-from gesture_control.overlay import BAR_HEIGHT, WIDTH, View, draw, sign_name
+from gesture_control.overlay import BAR_HEIGHT, MENU_WIDTH, WIDTH, MenuView, View, draw, sign_name
 
 
 def test_the_preview_is_small_and_leaves_the_camera_picture_alone():
@@ -36,3 +36,12 @@ def test_the_sign_list_fits_in_the_preview():
 
     assert 22 + 21 * (len(lines) - 1) < WIDTH * 480 // 640 - BAR_HEIGHT
     draw(np.zeros((480, 640, 3), np.uint8), View(help=lines))
+
+
+def test_the_preview_grows_for_the_menu():
+    names = ["YouTube", "An app with a very long name that has to shrink"]
+    menu = MenuView(names, hovered=1, progress=0.5, pointer=(1.2, -0.1))
+
+    preview = draw(np.zeros((480, 640, 3), np.uint8), View(menu=menu))
+
+    assert preview.shape[1] == MENU_WIDTH

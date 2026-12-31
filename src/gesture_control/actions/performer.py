@@ -1,16 +1,25 @@
 """Carries out one action. It runs on the worker's thread."""
 
-from gesture_control.actions import ActionError
+from collections.abc import Iterable
+
+from gesture_control.actions.apps import AppOpener
 from gesture_control.actions.media import Video, press_mute, press_volume_down, press_volume_up
-from gesture_control.config import Action, ActionKind
+from gesture_control.config import Action, ActionKind, App
 
 
 class Performer:
     """Does what an action says and returns a short message about it."""
 
-    def __init__(self, skip_seconds: float, video: Video | None = None) -> None:
+    def __init__(
+        self, skip_seconds: float, video: Video | None = None, opener: AppOpener | None = None
+    ) -> None:
         self._skip_seconds = skip_seconds
         self._video = video or Video()
+        self._opener = opener or AppOpener()
+
+    def prepare(self, apps: Iterable[App]) -> str:
+        """Look up the apps at startup. Return "Ready", or which ones are missing."""
+        return self._opener.check(apps)
 
     def perform(self, action: Action) -> str:
         match action.kind:
@@ -26,6 +35,6 @@ class Performer:
                 press_volume_down()
             case ActionKind.MUTE:
                 press_mute()
-            case ActionKind.OPEN:
-                raise ActionError("Opening apps isn't built yet")
+            case ActionKind.OPEN if action.app:
+                return self._opener.open(action.app)
         return str(action)

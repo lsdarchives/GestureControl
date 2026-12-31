@@ -26,9 +26,9 @@ from gesture_control.hand_shapes import (
     other_fingers_folded,
 )
 from gesture_control.models import FACE_MODEL, HAND_MODEL, ModelError, ensure_model
+from gesture_control.preview import Preview
 from gesture_control.recognizer import HandReading, HandRecognizer, MediaPipeError, MouthFinder
 
-WINDOW = "Gesture Control"
 MIDDLE_TIP = 12  # the fingertip that picks an app in the menu
 
 
@@ -70,6 +70,16 @@ def sign_list(settings: Settings) -> list[tuple[str, str]]:
     return lines
 
 
+def menu_view(
+    engine: Engine, settings: Settings, pointer: tuple[float, float] | None
+) -> overlay.MenuView | None:
+    """Return the app menu for the preview, or None while it is closed."""
+    if engine.menu is None:
+        return None
+    names = [app.name for app in settings.apps]
+    return overlay.MenuView(names, engine.menu.hovered, engine.menu.progress, pointer)
+
+
 def run(
     camera: Camera,
     hands: HandRecognizer,
@@ -79,11 +89,11 @@ def run(
     messages: Messages,
 ) -> None:
     """Show the preview until the user presses Q or closes the window."""
-    cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
-    cv2.setWindowProperty(WINDOW, cv2.WND_PROP_TOPMOST, 1)
+    preview = Preview()
     speed = SpeedMeter()
     last_frame = last_reading = 0
     sign: Sign | None = None
+    pointer: tuple[float, float] | None = None
     engine = Engine(settings.rules(), len(settings.apps), settings.timing())
     paused = showing_help = False
     while True:
@@ -96,10 +106,9 @@ def run(
             if reading and reading.number != last_reading:
                 last_reading = reading.number
                 sign = find_sign(reading, picture_rgb, mouths)
+                pointer = reading.points[MIDDLE_TIP][:2] if reading.points else None
                 if not paused:
-                    tip = reading.points[MIDDLE_TIP] if reading.points else None
-                    now = time.perf_counter()
-                    for event in engine.update(sign, (tip.x, tip.y) if tip else None, now):
+                    for event in engine.update(sign, pointer, time.perf_counter()):
                         controller.handle(event)
             view = overlay.View(
                 points=reading.points if reading else (),
@@ -109,20 +118,19 @@ def run(
                 closing=engine.mode is Mode.CLOSING,
                 message=messages.current(),
                 paused=paused,
+                menu=menu_view(engine, settings, pointer),
                 help=sign_list(settings) if showing_help else (),
             )
-            cv2.imshow(WINDOW, overlay.draw(frame.picture, view))
+            preview.show(overlay.draw(frame.picture, view))
 
-        key = cv2.waitKey(1) & 0xFF
-        if key in (ord("q"), ord("Q")):
+        key = preview.key()
+        if key == "q" or (last_frame and not preview.is_open()):
             return
-        if key in (ord("p"), ord("P")):
+        if key == "p":
             paused = not paused
             engine.reset()
-        if key in (ord("h"), ord("H")):
+        if key == "h":
             showing_help = not showing_help
-        if last_frame and cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
-            return
 
 
 def main() -> int:
@@ -154,7 +162,10 @@ def main() -> int:
             MouthFinder(face_model) as mouths,
             nullcontext() if options.dry_run else Worker(messages.say) as worker,
         ):
-            controller = Controller(settings, messages, Performer(settings.skip_seconds), worker)
+            performer = Performer(settings.skip_seconds)
+            if worker:
+                worker.submit(lambda: performer.prepare(settings.apps))
+            controller = Controller(settings, messages, performer, worker)
             run(camera, hands, mouths, settings, controller, messages)
     except (CameraError, MediaPipeError, ModelError) as error:
         print(error)
