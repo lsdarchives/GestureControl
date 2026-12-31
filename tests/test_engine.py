@@ -285,3 +285,11 @@ def test_the_gesture_logic_needs_no_camera_or_windows_packages():
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
 
     assert result.returncode == 0, result.stderr
+
+
+def test_a_hand_that_opens_over_an_app_and_stays_still_opens_nothing(player):
+    over_an_app = (0.5, 0.1)
+    player.show(Sign.FIST, 0.5, over_an_app)
+    player.show(Sign.PALM, 8, over_an_app)
+
+    assert player.kinds() == [EventKind.MENU_OPENED, EventKind.MENU_CLOSED]

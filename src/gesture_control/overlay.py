@@ -127,7 +127,7 @@ def _draw_bar(canvas: np.ndarray, view: View) -> None:
         colour = RED if view.closing else GREEN
         cv2.rectangle(canvas, (0, top - 4), (round(width * view.progress), top), colour, -1)
     if view.menu:
-        _text_right(canvas, "Point at an app with your fingertips", height - 16, 0.5, WHITE)
+        _text_right(canvas, "Move your fingertips over an app", height - 16, 0.5, WHITE)
         return
     _text_right(canvas, f"{view.frames_per_second:.0f} fps", height - 16, 0.42, GREY)
     if view.closing:
