@@ -1,11 +1,24 @@
-"""Opens apps, or brings them to the front when they are already open."""
+"""Opens apps, brings them to the front when they are already open, and closes them safely."""
 
 from collections.abc import Iterable
 from typing import Any
 
+import pywintypes
+
 from gesture_control.actions import ActionError, windows
 from gesture_control.actions.windows import BROWSERS, StartMenuApp, Window
 from gesture_control.config import App
+
+# The desktop, the taskbar, and parts of Windows such as the Start menu.
+_PARTS_OF_WINDOWS = {
+    "Progman",
+    "WorkerW",
+    "Shell_TrayWnd",
+    "Shell_SecondaryTrayWnd",
+    "Windows.UI.Core.CoreWindow",
+    "XamlExplorerHostIslandWindow",
+    "TopLevelWindowForOverflowXamlIsland",
+}
 
 
 class AppOpener:
@@ -74,6 +87,43 @@ class AppOpener:
         if partly:
             raise ActionError(f'Several apps match "{app.start_menu}"')
         raise ActionError(f'"{app.start_menu}" isn\'t in the Start menu')
+
+
+class AppCloser:
+    """Closes the window in front, but never Windows itself or the window this app runs in."""
+
+    def __init__(self, api: Any = windows) -> None:
+        self._api = api
+        self._own_processes = api.own_processes()
+        self._terminal = api.terminal_window()
+
+    def find_target(self) -> Window:
+        """Return the window that would close. Raise ActionError if it must stay open."""
+        window = self._api.front_window()
+        if window is None:
+            raise ActionError("No app is in front")
+        if window.kind in _PARTS_OF_WINDOWS:
+            raise ActionError("Windows itself can't be closed")
+        if window.process_id in self._own_processes or window.handle == self._terminal:
+            raise ActionError("Gesture Control runs in this window")
+        return window
+
+    def close(self, target: Window) -> str:
+        """Close the window that was in front when the countdown started, or a browser's tab."""
+        # Another window may have come to the front since then, such as a new message.
+        if self.find_target().handle != target.handle:
+            raise ActionError("Another window came to the front, so nothing was closed")
+        if target.program_name in BROWSERS:
+            # Together with Shift, Ctrl+W would close every tab.
+            if self._api.other_keys_held():
+                raise ActionError("Let go of the keyboard first")
+            self._api.close_browser_tab()
+            return f"Closed a tab in {target.short_name}"
+        try:
+            self._api.ask_to_close(target)
+        except pywintypes.error as error:
+            raise ActionError(f"Windows doesn't allow closing {target.short_name}") from error
+        return f"Asked {target.short_name} to close"
 
 
 def _belongs_to(window: Window, app: StartMenuApp) -> bool:

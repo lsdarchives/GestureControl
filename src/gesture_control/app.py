@@ -11,13 +11,14 @@ import cv2
 import numpy as np
 
 from gesture_control import overlay
+from gesture_control.actions.apps import AppCloser
 from gesture_control.actions.performer import Performer
 from gesture_control.actions.worker import Worker
 from gesture_control.camera import Camera, CameraError
 from gesture_control.config import CONFIG_FILE, Settings, SettingsError, load_settings
 from gesture_control.consent import has_consent
 from gesture_control.controller import Controller, Messages
-from gesture_control.engine import Engine, Mode
+from gesture_control.engine import Engine
 from gesture_control.hand_shapes import (
     Sign,
     finger_on_lips,
@@ -108,14 +109,16 @@ def run(
                 sign = find_sign(reading, picture_rgb, mouths)
                 pointer = reading.points[MIDDLE_TIP][:2] if reading.points else None
                 if not paused:
-                    for event in engine.update(sign, pointer, time.perf_counter()):
-                        controller.handle(event)
+                    now = time.perf_counter()
+                    for event in engine.update(sign, pointer, now):
+                        if not controller.handle(event):
+                            engine.refuse_close(now)
             view = overlay.View(
                 points=reading.points if reading else (),
                 sign=sign,
                 frames_per_second=speed.tick(time.perf_counter()),
                 progress=engine.progress,
-                closing=engine.mode is Mode.CLOSING,
+                closing=controller.closing.short_name if controller.closing else "",
                 message=messages.current(),
                 paused=paused,
                 menu=menu_view(engine, settings, pointer),
@@ -128,7 +131,8 @@ def run(
             return
         if key == "p":
             paused = not paused
-            engine.reset()
+            for event in engine.reset():
+                controller.handle(event)
         if key == "h":
             showing_help = not showing_help
 
@@ -165,7 +169,7 @@ def main() -> int:
             performer = Performer(settings.skip_seconds)
             if worker:
                 worker.submit(lambda: performer.prepare(settings.apps))
-            controller = Controller(settings, messages, performer, worker)
+            controller = Controller(settings, messages, performer, AppCloser(), worker)
             run(camera, hands, mouths, settings, controller, messages)
     except (CameraError, MediaPipeError, ModelError) as error:
         print(error)

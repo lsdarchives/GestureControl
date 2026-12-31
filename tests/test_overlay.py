@@ -22,7 +22,7 @@ def test_points_outside_the_picture_are_fine():
 def test_every_state_can_be_drawn():
     picture = np.zeros((480, 640, 3), np.uint8)
     for paused in (False, True):
-        view = View(sign=Sign.FIST, progress=1.0, closing=True, message="Closing", paused=paused)
+        view = View(sign=Sign.FIST, progress=1.0, closing="Notepad", message="Hi", paused=paused)
         draw(picture, view)
 
 

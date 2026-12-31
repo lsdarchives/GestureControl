@@ -45,7 +45,7 @@ class View:
     sign: Sign | None = None  # None when no hand is in view
     frames_per_second: float = 0.0
     progress: float = 0.0  # how far the current hold is, 0 to 1
-    closing: bool = False
+    closing: str = ""  # the app that the countdown is about to close
     message: str = ""  # what happened last
     paused: bool = False
     menu: MenuView | None = None
@@ -130,7 +130,11 @@ def _draw_bar(canvas: np.ndarray, view: View) -> None:
         _text_right(canvas, "Point at an app with your fingertips", height - 16, 0.5, WHITE)
         return
     _text_right(canvas, f"{view.frames_per_second:.0f} fps", height - 16, 0.42, GREY)
-    if view.message and not view.help:
+    if view.closing:
+        _shade(canvas, 0, 0, width, 54)
+        _text(canvas, f"Closing {view.closing}", (12, 22), 0.55, WHITE)
+        _text(canvas, "Open your hand to cancel", (12, 43), 0.45, GREY)
+    elif view.message and not view.help:
         _shade(canvas, 0, 0, width, 30)
         _text(canvas, view.message, (12, 20), 0.45, WHITE)
 
